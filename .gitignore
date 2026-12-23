@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+scripts.zip
+.env
+.env.local
+.env.*.local
+!.env.example
+/uploads/
+.uploads/*
+!.uploads/.gitkeep
+*.log
+.DS_Store

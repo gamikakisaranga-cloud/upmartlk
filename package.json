@@ -1,0 +1,45 @@
+{
+  "name": "upmart-lk-marketplace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Open-source Sri Lankan classifieds marketplace starter for UpMart.lk",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "db:setup": "tsx scripts/setup-database.ts",
+    "db:seed": "tsx scripts/setup-database.ts",
+    "db:fresh": "tsx scripts/setup-database.ts --fresh",
+    "db:cleanup-expired": "tsx scripts/cleanup-expired-listings.ts",
+    "db:seed-100-ads": "tsx scripts/seed-100-sample-ads.ts",
+    "db:promote-admin": "tsx scripts/promote-admin.ts",
+    "db:create-admin": "tsx scripts/create-admin.ts"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "file-type": "^19.6.0",
+    "framer-motion": "^11.15.0",
+    "lucide-react": "^0.468.0",
+    "mysql2": "^3.14.1",
+    "next": "14.2.31",
+    "next-auth": "^4.24.11",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "sharp": "^0.35.6",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.10.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "14.2.31",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
