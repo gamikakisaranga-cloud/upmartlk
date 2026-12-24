@@ -5,9 +5,9 @@
 :root { color-scheme: light; --brand: #ffc000; --ink: #1e232a; --muted: #6b7280; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: #f8f9fa; color: var(--ink); font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
-html[lang="si"] body { font-family: "Noto Sans Sinhala", "Iskoola Pota", sans-serif; }
-html[lang="ta"] body { font-family: "Noto Sans Tamil", Latha, sans-serif; }
+body { margin: 0; background: #f8f9fa; color: var(--ink); font-family: var(--font-inter), Arial, sans-serif; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
+html[lang="si"] body { font-family: var(--font-sinhala), var(--font-inter), sans-serif; }
+html[lang="ta"] body { font-family: var(--font-tamil), var(--font-inter), sans-serif; }
 ::selection { background: rgba(255, 192, 0, .32); color: #1e232a; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }

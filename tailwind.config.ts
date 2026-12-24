@@ -17,7 +17,7 @@ const config: Config = {
         'apple': 'cubic-bezier(0.16, 1, 0.3, 1)',
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-inter)', 'Arial', 'sans-serif'],
       },
     },
   },
