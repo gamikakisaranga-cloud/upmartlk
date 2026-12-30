@@ -159,7 +159,7 @@ export async function GET(_request: NextRequest, { params }: { params: { name: s
         `SELECT slug, updated_at AS updatedAt FROM seo_articles
          WHERE status='PUBLISHED' ORDER BY updated_at DESC`,
       );
-      body = rows.map((row) => `<url><loc>${escapeXml(`${base}/guides/${encodeURIComponent(row.slug)}`)}</loc><lastmod>${new Date(row.updatedAt).toISOString()}</lastmod><changefreq>monthly</changefreq></url>`).join('');
+      body = rows.map((row) => `<url><loc>${escapeXml(`${base}/guides/${encodeURIComponent(row.slug)}`)}</loc><lastmod>${new Date(row.updatedAt).toISOString()}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`).join('');
     }
     return new NextResponse(xml(body), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' } });
   }
