@@ -20,7 +20,7 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
         CAST(l.subcategory_id AS CHAR) AS subcategoryId, l.title, l.description, l.price,
         l.item_condition AS \`condition\`, l.province, l.district, l.city,
         l.dynamic_attributes AS dynamicAttributes, l.contact_preference AS contactPreference,
-        COALESCE(u.whatsapp_number, u.phone_number) AS contactPhone
+        l.contact_phone AS contactPhone
       FROM listings l JOIN users u ON u.id = l.user_id
       WHERE l.id = ? AND l.user_id = ? AND (l.expires_at IS NULL OR l.expires_at > CURRENT_TIMESTAMP)
       LIMIT 1`, [id.data.id, user.id]);
@@ -77,18 +77,14 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
       );
       if (!Array.isArray(ownedListings) || ownedListings.length === 0) return false;
       await connection.execute(
-        `UPDATE users SET phone_number = ?, whatsapp_number = ? WHERE id = ?`,
-        [input.contactPhone, input.allowWhatsApp ? input.contactPhone : null, user.id],
-      );
-      await connection.execute(
         `UPDATE listings SET category_id = ?, subcategory_id = ?, title = ?, description = ?,
-          price = ?, item_condition = ?, province = ?, district = ?, city = ?,
+          price = ?, item_condition = ?, province = ?, district = ?, city = ?, contact_phone = ?,
           dynamic_attributes = ?, contact_preference = ?
          WHERE id = ? AND user_id = ?`,
         [
           input.categoryId, input.subcategoryId, input.title, input.description,
           input.price ?? null, input.condition, input.province, input.district, input.city,
-          JSON.stringify(input.dynamicAttributes), input.allowWhatsApp ? 'BOTH' : 'PHONE',
+          input.contactPhone, JSON.stringify(input.dynamicAttributes), input.allowWhatsApp ? 'BOTH' : 'PHONE',
           id.data.id, user.id,
         ],
       );

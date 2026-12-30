@@ -109,7 +109,7 @@ async function loadListing(slug: string) {
       sc.name AS subcategoryName, sc.slug AS subcategorySlug,
       u.full_name AS sellerName, u.is_email_verified AS sellerVerified,
       (mr.status = 'APPROVED') AS sellerMember,
-      COALESCE(u.whatsapp_number, u.phone_number) AS contactPhone,
+      l.contact_phone AS contactPhone,
       CASE WHEN mr.status = 'APPROVED' THEN ms.slug END AS shopSlug,
       CASE WHEN mr.status = 'APPROVED' THEN ms.name END AS shopName,
       CASE WHEN mr.status = 'APPROVED' THEN ms.logo_url END AS shopLogoUrl

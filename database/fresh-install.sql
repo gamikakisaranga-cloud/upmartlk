@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS listings (
   province VARCHAR(100) NOT NULL,
   district VARCHAR(100) NOT NULL,
   city VARCHAR(120) NOT NULL,
+  contact_phone VARCHAR(30) NULL,
   latitude DECIMAL(10,8) NULL,
   longitude DECIMAL(11,8) NULL,
   dynamic_attributes JSON NULL,

@@ -107,7 +107,7 @@ export default async function CategoryFacetPage({ params }: Props) {
     `SELECT CAST(l.id AS CHAR) AS id,l.slug,l.title,l.price,l.city,l.district,l.created_at AS createdAt,
       l.item_condition AS \`condition\`,l.dynamic_attributes AS dynamicAttributes,
       c.name AS categoryName,c.slug AS categorySlug,sc.name AS subcategoryName,sc.slug AS subcategorySlug,
-      u.full_name AS sellerName,COALESCE(u.whatsapp_number,u.phone_number) AS contactPhone,
+      u.full_name AS sellerName,l.contact_phone AS contactPhone,
       EXISTS (SELECT 1 FROM membership_requests mr WHERE mr.user_id = l.user_id AND mr.status = 'APPROVED') AS isMember,
       (l.contact_preference IN ('WHATSAPP','BOTH')) AS allowWhatsApp,
       (SELECT li.image_url FROM listing_images li WHERE li.listing_id=l.id

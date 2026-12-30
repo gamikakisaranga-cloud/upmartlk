@@ -117,7 +117,7 @@ export default async function PublicShopPage({
         sc.name AS subcategoryName, sc.slug AS subcategorySlug,
         (SELECT li.image_url FROM listing_images li
          WHERE li.listing_id = l.id ORDER BY li.is_cover DESC, li.display_order, li.id LIMIT 1) AS imageUrl,
-        COALESCE(u.whatsapp_number, u.phone_number) AS contactPhone,
+        l.contact_phone AS contactPhone,
         l.contact_preference AS contactPreference
       FROM listings l
       JOIN categories c ON c.id = l.category_id

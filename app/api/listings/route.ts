@@ -288,7 +288,7 @@ export async function GET(request: NextRequest) {
           sc.name AS subcategoryName, sc.slug AS subcategorySlug,
           u.full_name AS sellerName, u.is_email_verified AS sellerVerified,
           EXISTS (SELECT 1 FROM membership_requests mr WHERE mr.user_id = l.user_id AND mr.status = 'APPROVED') AS isMember,
-          COALESCE(u.whatsapp_number, u.phone_number) AS contactPhone,
+          l.contact_phone AS contactPhone,
           (l.contact_preference IN ('WHATSAPP', 'BOTH')) AS allowWhatsApp,
           (SELECT JSON_OBJECT('url', image.image_url, 'altText', image.alt_text)
              FROM listing_images image WHERE image.listing_id = l.id
@@ -471,19 +471,15 @@ export async function POST(request: NextRequest) {
       const used = Number(Array.isArray(historyRows) ? (historyRows[0] as { postsThisMonth: number } | undefined)?.postsThisMonth ?? 0 : 0);
       if (used >= limit) return { kind: 'limit' as const, limit, used };
 
-      await connection.execute(
-        `UPDATE users SET phone_number = ?, whatsapp_number = ? WHERE id = ?`,
-        [input.contactPhone, input.allowWhatsApp ? input.contactPhone : null, userId],
-      );
       const [inserted] = await connection.execute(
         `INSERT INTO listings
           (user_id, category_id, subcategory_id, title, slug, description, price, item_condition,
-           province, district, city, latitude, longitude, dynamic_attributes, status, show_phone, contact_preference, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', TRUE, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 MONTH))`,
+           province, district, city, contact_phone, latitude, longitude, dynamic_attributes, status, show_phone, contact_preference, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', TRUE, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 MONTH))`,
         [
           userId, input.categoryId, input.subcategoryId, input.title, slug, input.description,
           input.price ?? null, input.condition, input.province, input.district, input.city,
-          input.latitude ?? null, input.longitude ?? null, JSON.stringify(input.dynamicAttributes),
+          input.contactPhone, input.latitude ?? null, input.longitude ?? null, JSON.stringify(input.dynamicAttributes),
           input.allowWhatsApp ? 'BOTH' : 'PHONE',
         ],
       );

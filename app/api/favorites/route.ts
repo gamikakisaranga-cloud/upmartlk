@@ -46,7 +46,7 @@ export async function GET() {
         l.district, l.created_at AS createdAt, l.item_condition AS \`condition\`,
         l.dynamic_attributes AS dynamicAttributes,
         EXISTS (SELECT 1 FROM membership_requests mr WHERE mr.user_id = l.user_id AND mr.status = 'APPROVED') AS isMember,
-        COALESCE(u.whatsapp_number, u.phone_number) AS contactPhone,
+        l.contact_phone AS contactPhone,
         (l.contact_preference IN ('WHATSAPP', 'BOTH')) AS allowWhatsApp,
         c.name AS categoryName, c.slug AS categorySlug, sc.name AS subcategoryName, sc.slug AS subcategorySlug,
         li.image_url AS imageUrl, li.alt_text AS altText

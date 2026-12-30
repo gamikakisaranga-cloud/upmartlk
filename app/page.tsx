@@ -74,7 +74,7 @@ async function loadListings(params: SearchParams): Promise<{ items: ListingCardD
           l.dynamic_attributes AS dynamicAttributes,
           u.full_name AS sellerName,
           EXISTS (SELECT 1 FROM membership_requests mr WHERE mr.user_id = l.user_id AND mr.status = 'APPROVED') AS isMember,
-          COALESCE(u.whatsapp_number, u.phone_number) AS contactPhone,
+          l.contact_phone AS contactPhone,
           (l.contact_preference IN ('WHATSAPP', 'BOTH')) AS allowWhatsApp,
           (SELECT JSON_OBJECT('url', li.image_url, 'altText', li.alt_text)
              FROM listing_images li WHERE li.listing_id = l.id
