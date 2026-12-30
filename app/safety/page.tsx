@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { ShieldCheck } from 'lucide-react';
 import { getCmsPage } from '@/lib/cms-content';
+import { canonicalMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = { title: 'Safety guide', description: 'Tips for buying and selling safely on UpMart.lk.' };
+export const metadata: Metadata = canonicalMetadata('/safety', { title: 'Safety guide | UpMart.lk', description: 'Tips for buying and selling safely on UpMart.lk.' });
 export const dynamic = 'force-dynamic';
 
 export default async function SafetyPage() {

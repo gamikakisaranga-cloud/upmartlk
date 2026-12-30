@@ -92,7 +92,7 @@ export function Header() {
         <form onSubmit={submitSearch} className="flex items-center gap-2 pb-3 lg:hidden">
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
             <Search size={17} className="shrink-0 text-slate-400" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('header.searchUpmart')} aria-label={t('header.searchListings')} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('header.searchUpmart')} aria-label={t('header.searchListings')} className="min-w-0 flex-1 bg-transparent text-base outline-none" />
           </div>
           <button type="submit" className="flex h-[43px] w-[46px] items-center justify-center rounded-xl bg-mart text-white" aria-label={t('header.search')}><Search size={18} /></button>
         </form>

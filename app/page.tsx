@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, CirclePlus, Search, ShieldCheck, Sparkles, Zap } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, CarFront, CheckCircle2, CirclePlus, Laptop, Search, ShieldCheck, Shirt, Sofa, Sparkles, Zap, type LucideIcon } from 'lucide-react';
 import { queryRows, isDatabaseConfigured } from '@/lib/mysql';
 import { DEMO_LISTINGS, type ListingCardData } from '@/lib/demo-listings';
 import { CategoryGrid, type CategorySummary } from '@/components/category-grid';
@@ -7,6 +7,19 @@ import { ListingCard } from '@/components/listing-card';
 import { SortSelect } from '@/components/sort-select';
 import { HomeHeroIllustration } from '@/components/home-hero-illustration';
 import { TranslatedText } from '@/components/translated-text';
+import type { Metadata } from 'next';
+import { canonicalMetadata } from '@/lib/seo';
+import type { TranslationKey } from '@/lib/i18n';
+import { matchesSearchText, tokenizeSearchQuery } from '@/lib/search';
+
+export async function generateMetadata({ searchParams = {} }: { searchParams?: SearchParams }): Promise<Metadata> {
+  const hasFilters = Boolean(first(searchParams.q) || first(searchParams.category) || first(searchParams.district));
+  return canonicalMetadata('/', {
+    title: 'UpMart.lk — Find it. Sell it. Move up.',
+    description: 'Buy and sell vehicles, property, electronics, fashion, jobs and more across Sri Lanka on UpMart.lk.',
+    robots: hasFilters ? { index: false, follow: true } : { index: true, follow: true },
+  });
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -15,9 +28,10 @@ function first(value: string | string[] | undefined) { return Array.isArray(valu
 
 function filterDemo(params: SearchParams) {
   const q = (first(params.q) ?? '').trim().toLowerCase();
+  const queryTokens = tokenizeSearchQuery(q);
   const category = first(params.category) ?? '';
   const district = (first(params.district) ?? '').toLowerCase();
-  let items = DEMO_LISTINGS.filter((item) => (!q || `${item.title} ${item.city} ${item.district} ${item.category.name}`.toLowerCase().includes(q)) && (!category || item.category.slug === category) && (!district || item.district.toLowerCase().includes(district) || item.city.toLowerCase().includes(district)));
+  let items = DEMO_LISTINGS.filter((item) => (!q || matchesSearchText(`${item.title} ${item.city} ${item.district} ${item.category.name} ${item.subcategory?.name ?? ''}`, queryTokens)) && (!category || item.category.slug === category) && (!district || item.district.toLowerCase().includes(district) || item.city.toLowerCase().includes(district)));
   const sort = first(params.sort) ?? 'newest';
   if (sort === 'price_asc') items = [...items].sort((a, b) => (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER));
   if (sort === 'price_desc') items = [...items].sort((a, b) => (b.price ?? -1) - (a.price ?? -1));
@@ -59,6 +73,7 @@ async function loadListings(params: SearchParams): Promise<{ items: ListingCardD
           c.slug AS categorySlug, sc.name AS subcategoryName, sc.slug AS subcategorySlug,
           l.dynamic_attributes AS dynamicAttributes,
           u.full_name AS sellerName,
+          EXISTS (SELECT 1 FROM membership_requests mr WHERE mr.user_id = l.user_id AND mr.status = 'APPROVED') AS isMember,
           COALESCE(u.whatsapp_number, u.phone_number) AS contactPhone,
           (l.contact_preference IN ('WHATSAPP', 'BOTH')) AS allowWhatsApp,
           (SELECT JSON_OBJECT('url', li.image_url, 'altText', li.alt_text)
@@ -88,7 +103,7 @@ async function loadListings(params: SearchParams): Promise<{ items: ListingCardD
         subcategory: { name: item.subcategoryName, slug: item.subcategorySlug },
         dynamicAttributes: item.dynamicAttributes,
         images: item.image ? [typeof item.image === 'string' ? JSON.parse(item.image) : item.image] : [],
-        condition: item.condition, sellerName: item.sellerName, contactPhone: item.contactPhone,
+        condition: item.condition, sellerName: item.sellerName, isMember: Boolean(item.isMember), contactPhone: item.contactPhone,
         allowWhatsApp: Boolean(item.allowWhatsApp), isDemo: false,
       })),
       demoMode: false, configured: true, categoryCounts, categories,
@@ -100,6 +115,14 @@ async function loadListings(params: SearchParams): Promise<{ items: ListingCardD
 }
 
 const trending = ['Toyota KDH', 'House for rent', 'iPhone 15', 'Three wheel'];
+const featuredCategories: { slug: string; label: TranslationKey; icon: LucideIcon; tint: string }[] = [
+  { slug: 'vehicles', label: 'category.vehicles', icon: CarFront, tint: 'bg-amber-100 text-amber-700' },
+  { slug: 'property', label: 'category.property', icon: Building2, tint: 'bg-emerald-100 text-emerald-700' },
+  { slug: 'electronics', label: 'category.electronics', icon: Laptop, tint: 'bg-blue-100 text-blue-700' },
+  { slug: 'home-living', label: 'category.homeGarden', icon: Sofa, tint: 'bg-rose-100 text-rose-700' },
+  { slug: 'fashion', label: 'category.fashion', icon: Shirt, tint: 'bg-pink-100 text-pink-700' },
+  { slug: 'jobs', label: 'category.jobs', icon: BriefcaseBusiness, tint: 'bg-sky-100 text-sky-700' },
+];
 
 export default async function Home({ searchParams = {} }: { searchParams?: SearchParams }) {
   const { items, demoMode, configured, categoryCounts, categories } = await loadListings(searchParams);
@@ -109,10 +132,10 @@ export default async function Home({ searchParams = {} }: { searchParams?: Searc
   const hasFilters = Boolean(q || category || district);
 
   return <>
-    <section className="relative overflow-hidden border-b border-amber-100 bg-[#FFF8DF]">
+    <section className="relative overflow-hidden border-b border-amber-100 bg-gradient-to-br from-[#FFF8DF] via-[#FFF7E4] to-[#FFF0C2]">
       <div className="pointer-events-none absolute -right-28 -top-44 h-[520px] w-[520px] rounded-full bg-[#FFE58A]/45 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-56 left-[28%] h-[420px] w-[420px] rounded-full bg-white/80 blur-3xl" />
-      <div className="container-page relative grid min-h-[475px] items-center gap-10 py-14 md:grid-cols-[1.15fr_.85fr] md:py-20">
+      <div className="container-page relative grid min-h-[475px] items-start gap-10 pb-14 pt-[0.8cm] md:grid-cols-[1.15fr_.85fr] md:pb-20">
         <div className="relative z-10 max-w-2xl">
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-amber-200/80 bg-white/80 px-3.5 py-2 text-xs font-extrabold text-[#8A6500] shadow-sm"><Sparkles size={14} className="text-[#D89E00]" /> <TranslatedText id="home.marketplace" /></div>
           <h1 className="max-w-2xl text-[clamp(2.7rem,5.6vw,5.2rem)] font-black leading-[.99] tracking-[-.065em] text-[#1E232A]"><TranslatedText id="home.findNext" /></h1>
@@ -124,7 +147,16 @@ export default async function Home({ searchParams = {} }: { searchParams?: Searc
       </div>
     </section>
 
-    <section className="container-page -mt-6 relative z-10">
+    <section className="container-page relative z-10 -mt-8">
+      <div className="grid grid-cols-2 gap-3 rounded-[28px] border border-amber-100/80 bg-white/95 p-3 shadow-[0_18px_50px_rgba(30,35,42,.08)] backdrop-blur sm:grid-cols-3 sm:p-4 lg:grid-cols-6">
+        {featuredCategories.map(({ slug, label, icon: Icon, tint }) => <Link key={slug} href={`/ads?category=${slug}`} className="group flex min-h-[112px] items-center gap-3 rounded-[20px] border border-slate-100 bg-slate-50/60 p-3.5 transition duration-300 hover:-translate-y-1 hover:border-amber-200 hover:bg-white hover:shadow-lift sm:flex-col sm:items-start sm:justify-between sm:p-4">
+          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${tint} transition duration-300 group-hover:scale-105`}><Icon size={21} strokeWidth={1.8} /></span>
+          <span className="flex min-w-0 flex-1 items-center justify-between gap-2 text-[13px] font-extrabold text-mart"><TranslatedText id={label} /><ArrowUpRight size={14} className="shrink-0 text-slate-300 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-amber-600" /></span>
+        </Link>)}
+      </div>
+    </section>
+
+    <section className="container-page pt-4">
       <div className="rounded-[22px] border border-slate-200/80 bg-white p-4 shadow-soft sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-extrabold text-mart"><TranslatedText id="home.popularNow" /></p><span className="text-xs text-slate-400"><TranslatedText id="home.inspiration" /></span></div>
         <div className="mt-3 flex flex-wrap gap-2">{trending.map((tag) => <Link key={tag} href={`/?q=${encodeURIComponent(tag)}#listings`} className="rounded-full border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-mart">{tag}<ArrowUpRight size={11} className="ml-1 inline" /></Link>)}</div>

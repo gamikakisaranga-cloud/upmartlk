@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { getCmsPage } from '@/lib/cms-content';
+import { canonicalMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = { title: 'Privacy policy' };
+export const metadata: Metadata = canonicalMetadata('/privacy', { title: 'Privacy policy | UpMart.lk', description: 'Learn how UpMart.lk handles account and listing information.' });
 export const dynamic = 'force-dynamic';
 
 export default async function PrivacyPage() {

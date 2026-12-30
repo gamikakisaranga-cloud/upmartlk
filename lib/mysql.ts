@@ -7,7 +7,9 @@ import mysql, {
 
 type SqlValue = string | number | boolean | Date | Buffer | null;
 
-let pool: Pool | undefined;
+const globalForMysql = globalThis as typeof globalThis & {
+  upmartMysqlPool?: Pool;
+};
 
 export function isDatabaseConfigured() {
   return Boolean(process.env.DATABASE_URL);
@@ -17,16 +19,16 @@ function getPool() {
   if (!process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is required to connect to MySQL.');
   }
-  if (!pool) {
+  if (!globalForMysql.upmartMysqlPool) {
     const url = new URL(process.env.DATABASE_URL);
-    pool = mysql.createPool({
+    globalForMysql.upmartMysqlPool = mysql.createPool({
       host: url.hostname,
       port: Number(url.port || 3306),
       user: decodeURIComponent(url.username),
       password: decodeURIComponent(url.password),
       database: decodeURIComponent(url.pathname.replace(/^\/+/, '')),
       waitForConnections: true,
-      connectionLimit: Number(url.searchParams.get('connection_limit') || 10),
+      connectionLimit: Number(url.searchParams.get('connection_limit') || 5),
       queueLimit: 0,
       supportBigNumbers: true,
       bigNumberStrings: true,
@@ -34,7 +36,7 @@ function getPool() {
       timezone: 'Z',
     });
   }
-  return pool;
+  return globalForMysql.upmartMysqlPool;
 }
 
 export async function queryRows<T extends RowDataPacket = RowDataPacket>(sql: string, values: SqlValue[] = []) {

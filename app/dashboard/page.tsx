@@ -19,6 +19,7 @@ type DashboardListing = {
   category: { name: string };
   images: { url: string }[];
   createdAt: string;
+  seo: { score: number; suggestions: string[] };
 };
 
 export default function DashboardPage() {
@@ -113,7 +114,8 @@ export default function DashboardPage() {
             {item.images[0]?.url ? <img src={item.images[0].url} alt="" className="h-20 w-24 shrink-0 rounded-xl object-cover" /> : <div className="card-image-fallback h-20 w-24 shrink-0 rounded-xl" />}
             <span className="min-w-0"><span className="block truncate font-extrabold text-mart">{item.title}</span><span className="mt-1 block text-sm font-bold text-slate-700">{formatLKR(item.price)}</span><span className="mt-1 block text-xs text-slate-500">{item.category.name} · {item.city}, {item.district} · {relativeTime(item.createdAt)}</span></span>
           </Link>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {item.seo && <span title={item.seo.suggestions.join(' ')} className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${item.seo.score >= 80 ? 'bg-emerald-50 text-emerald-700' : item.seo.score >= 55 ? 'bg-amber-50 text-amber-800' : 'bg-rose-50 text-rose-700'}`}>SEO {item.seo.score}/100</span>}
             <span className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${item.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : item.status === 'SOLD' ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-800'}`}>{item.status}</span>
             <Link href={`/dashboard/listings/${item.id}/edit`} aria-label={`Edit ${item.title}`} className="btn-secondary px-3 py-2.5 text-xs"><Pencil size={14} /> Edit</Link>
             <button disabled={busyId === item.id} onClick={() => void updateStatus(item)} className="btn-secondary px-3 py-2.5 text-xs">{busyId === item.id ? <LoaderCircle size={14} className="animate-spin" /> : item.status === 'SOLD' ? <><RefreshCw size={14} /> Relist</> : <>Mark sold</>}</button>

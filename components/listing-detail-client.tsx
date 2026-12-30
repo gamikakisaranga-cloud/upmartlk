@@ -1,15 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowUpRight, BadgeCheck, Check, ChevronLeft, ChevronRight, Heart, MapPin, MessageCircle, MessageSquare, Phone, ShieldCheck, Clock3, Share2, Tag, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BadgeCheck, Check, ChevronLeft, ChevronRight, Heart, MapPin, MessageCircle, MessageSquare, Phone, ShieldCheck, Clock3, Share2, Tag, LoaderCircle, Store } from 'lucide-react';
 import { relativeTime } from '@/components/listing-card';
-import { formatLandSize, formatListingPrice } from '@/lib/listing-display';
+import { formatLandSize, formatListingCondition, formatListingPrice } from '@/lib/listing-display';
 import { useLanguage } from '@/components/language-provider';
 import { getCategoryNameKey } from '@/lib/i18n';
+import { recordDeviceView } from '@/lib/device-view';
 
 export type ListingDetailData = {
   id: string;
@@ -27,6 +28,8 @@ export type ListingDetailData = {
   subcategory?: { name: string; slug?: string } | null;
   images: { url: string; altText?: string | null }[];
   sellerName: string;
+  sellerMember?: boolean;
+  sellerShop?: { slug: string; name: string; logoUrl?: string | null } | null;
   sellerId?: string;
   sellerVerified: boolean;
   contactPhone?: string | null;
@@ -52,6 +55,8 @@ export function ListingDetailClient({ item }: { item: ListingDetailData }) {
   const [saved, setSaved] = useState(false);
   const [notice, setNotice] = useState('');
   const [startingChat, setStartingChat] = useState(false);
+  const [viewsCount, setViewsCount] = useState(item.viewsCount);
+  const trackedListing = useRef<string | null>(null);
   const photos = item.images.length ? item.images : [{ url: 'https://images.unsplash.com/photo-1560393464-5c69a73c5770?auto=format&fit=crop&w=1200&q=80', altText: item.title }];
   const phone = item.contactPhone?.replace(/[^\d+]/g, '') ?? '';
   const categoryNameKey = getCategoryNameKey(item.category.slug ?? '');
@@ -61,6 +66,16 @@ export function ListingDetailClient({ item }: { item: ListingDetailData }) {
   const attributes = Object.entries(item.attributes ?? {}).filter(([key, value]) => (
     value !== '' && value != null && !(isLand && (key === 'land_size' || key === 'land_size_unit'))
   ));
+
+  useEffect(() => {
+    setViewsCount(item.viewsCount);
+    if (item.isDemo || item.status !== 'ACTIVE' || trackedListing.current === item.slug) return;
+    trackedListing.current = item.slug;
+
+    void recordDeviceView(`/api/listings/${encodeURIComponent(item.slug)}/view`)
+      .then(setViewsCount)
+      .catch((error: unknown) => console.error('Could not record listing view.', error));
+  }, [item.isDemo, item.slug, item.status, item.viewsCount]);
 
   async function toggleSaved() {
     setSaved((current) => !current);
@@ -117,9 +132,9 @@ export function ListingDetailClient({ item }: { item: ListingDetailData }) {
           {photos.length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto p-1">{photos.map((photo, i) => <button key={`${photo.url}-${i}`} onClick={() => setActiveImage(i)} className={`h-20 w-24 shrink-0 overflow-hidden rounded-xl border-2 transition ${activeImage === i ? 'border-brand' : 'border-transparent opacity-70 hover:opacity-100'}`}><img src={photo.url} alt={photo.altText ?? `${item.title} photo ${i + 1}`} className="h-full w-full object-cover" /></button>)}</div>}
         </motion.div>
         <div className="mt-6 rounded-[24px] border border-slate-200 bg-white p-5 shadow-[0_4px_20px_rgba(30,35,42,.025)] sm:p-7">
-          <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800">{categoryNameKey ? t(categoryNameKey) : item.category.name}</span>{item.subcategory?.name && <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600">{item.subcategory.name}</span>}{landSizeLabel && <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800">{landSizeLabel}</span>}<span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600">{item.condition.replaceAll('_', ' ')}</span></div>
+          <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800">{categoryNameKey ? t(categoryNameKey) : item.category.name}</span>{item.subcategory?.name && <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600">{item.subcategory.name}</span>}{landSizeLabel && <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800">{landSizeLabel}</span>}<span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600">{formatListingCondition(item.condition, item.category.slug ?? '', locale)}</span></div>
           <h1 className="mt-4 text-2xl font-black leading-tight tracking-[-.045em] text-mart sm:text-3xl">{item.title}</h1>
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5"><MapPin size={14} />{item.city}, {item.district}</span><span className="inline-flex items-center gap-1.5"><Clock3 size={14} />{relativeTime(item.createdAt, locale)}</span><span className="inline-flex items-center gap-1.5"><Tag size={14} />{item.viewsCount.toLocaleString(`${locale}-LK`)} views</span></div>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5"><MapPin size={14} />{item.city}, {item.district}</span><span className="inline-flex items-center gap-1.5"><Clock3 size={14} />{relativeTime(item.createdAt, locale)}</span><span className="inline-flex items-center gap-1.5"><Tag size={14} />{viewsCount.toLocaleString(`${locale}-LK`)} views</span></div>
           <div className="my-6 h-px bg-slate-100" />
           <h2 className="text-sm font-extrabold text-mart">{t('detail.description')}</h2><p className="mt-3 whitespace-pre-line text-sm leading-7 text-slate-600">{item.description}</p>
           {attributes.length > 0 && <><div className="my-6 h-px bg-slate-100" /><h2 className="text-sm font-extrabold text-mart">{t('detail.specifications')}</h2><dl className="mt-4 grid grid-cols-1 gap-x-8 sm:grid-cols-2">{attributes.map(([key, value]) => <div key={key} className="flex items-start justify-between gap-3 border-b border-slate-100 py-3"><dt className="text-xs font-semibold capitalize text-slate-500">{key.replace(/([A-Z])/g, ' $1').replaceAll('_', ' ')}</dt><dd className="text-right text-xs font-extrabold text-slate-700">{displayAttribute(value, t('detail.yes'), t('detail.no'))}</dd></div>)}</dl></>}
@@ -129,7 +144,9 @@ export function ListingDetailClient({ item }: { item: ListingDetailData }) {
 
       <aside className="space-y-4 lg:sticky lg:top-28">
         <div className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-soft sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">{t('detail.askingPrice')}</p><p className="price-text mt-2 text-3xl font-black text-mart">{formatListingPrice(item.price, isLand, item.attributes, locale)}</p>
+          <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">{t('detail.askingPrice')}</p><p className="price-text mt-2 text-3xl font-black text-mart">{item.price == null
+            ? <span className="inline-flex max-w-full whitespace-normal rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-extrabold leading-snug text-amber-900">{formatListingPrice(item.price, isLand, item.attributes, locale)}</span>
+            : formatListingPrice(item.price, isLand, item.attributes, locale)}</p>
           {item.status !== 'ACTIVE' && !item.isDemo
             ? <p className="mt-5 rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600">{t('detail.contactUnavailable')}</p>
             : <><div className="mt-5">
@@ -145,7 +162,8 @@ export function ListingDetailClient({ item }: { item: ListingDetailData }) {
           {notice && <p role="status" className="mt-3 break-words text-xs text-slate-500">{notice}</p>}
         </div>
         <div className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-[0_3px_15px_rgba(30,35,42,.025)] sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">{t('detail.seller')}</p><div className="mt-4 flex items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-lg font-black text-amber-800">{item.sellerName.slice(0, 1).toUpperCase()}</span><div className="min-w-0"><p className="flex flex-wrap items-center gap-1.5 text-sm font-extrabold text-mart">{item.sellerName}{item.sellerVerified && <BadgeCheck size={15} className="text-blue-600" />}</p><p className="mt-1 text-xs text-slate-500">{item.sellerVerified ? t('detail.verifiedAccount') : t('detail.member')}</p></div></div><div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-3 text-xs font-semibold text-slate-600"><Check size={15} className="text-emerald-600" /> {t('detail.connectDirectly')}</div>
+          <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-400">{t('detail.seller')}</p><div className="mt-4 flex items-center gap-3">{item.sellerShop?.logoUrl ? <img src={item.sellerShop.logoUrl} alt={`${item.sellerShop.name} logo`} className="h-12 w-12 rounded-2xl border border-slate-200 bg-white object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-lg font-black text-amber-800">{item.sellerName.slice(0, 1).toUpperCase()}</span>}<div className="min-w-0"><p className="flex flex-wrap items-center gap-1.5 text-sm font-extrabold text-mart">{item.sellerName}{item.sellerVerified && <BadgeCheck size={15} className="text-blue-600" />}</p><p className="mt-1 text-xs text-slate-500">{item.sellerVerified ? t('detail.verifiedAccount') : t('detail.member')}</p>{item.sellerMember && <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-extrabold text-amber-900"><BadgeCheck size={12} />{t('listing.memberSeller')}</span>}</div></div><div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-3 text-xs font-semibold text-slate-600"><Check size={15} className="text-emerald-600" /> {t('detail.connectDirectly')}</div>
+          {item.sellerShop && <Link href={`/shops/${item.sellerShop.slug}`} prefetch={false} className="btn-secondary mt-4 w-full justify-center text-xs"><Store size={15} /> Visit {item.sellerShop.name}</Link>}
           <p className="mt-4 text-xs leading-5 text-slate-500">{t('detail.sellerSafety')}</p>
         </div>
       </aside>

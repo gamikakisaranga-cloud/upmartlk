@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
   is_email_verified BOOLEAN NOT NULL DEFAULT FALSE,
   is_phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  image_moderation_strikes INT UNSIGNED NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -101,7 +102,7 @@ CREATE TABLE IF NOT EXISTS listings (
   description MEDIUMTEXT NOT NULL,
   price DECIMAL(15,2) NULL,
   is_negotiable BOOLEAN NOT NULL DEFAULT FALSE,
-  item_condition ENUM('NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS', 'NOT_APPLICABLE') NOT NULL DEFAULT 'NOT_APPLICABLE',
+  item_condition ENUM('NEW', 'LIKE_NEW', 'USED', 'BRAND_NEW', 'GOOD', 'FAIR', 'FOR_PARTS', 'NOT_APPLICABLE') NOT NULL DEFAULT 'NOT_APPLICABLE',
   province VARCHAR(100) NOT NULL,
   district VARCHAR(100) NOT NULL,
   city VARCHAR(120) NOT NULL,
@@ -141,6 +142,20 @@ CREATE TABLE IF NOT EXISTS listings (
     CHECK (longitude IS NULL OR (longitude >= -180 AND longitude <= 180)),
   CONSTRAINT chk_listings_price_nonnegative
     CHECK (price IS NULL OR price >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------------
+-- LISTING DEVICE VIEWS
+-- Count each browser/device once per listing.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS listing_device_views (
+  listing_id BIGINT UNSIGNED NOT NULL,
+  device_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (listing_id, device_id),
+  CONSTRAINT fk_listing_device_views_listing
+    FOREIGN KEY (listing_id) REFERENCES listings(id)
+    ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
@@ -234,7 +249,9 @@ JOIN (
       JSON_OBJECT('key','year','label','Year','type','number','required',TRUE),
       JSON_OBJECT('key','mileage_km','label','Mileage (km)','type','number','required',FALSE),
       JSON_OBJECT('key','fuel','label','Fuel','type','select','options',JSON_ARRAY('Petrol','Diesel','Hybrid','Electric','Other'),'required',FALSE),
-      JSON_OBJECT('key','transmission','label','Transmission','type','select','options',JSON_ARRAY('Manual','Automatic','Other'),'required',FALSE)
+      JSON_OBJECT('key','transmission','label','Transmission','type','select','options',JSON_ARRAY('Manual','Automatic','Other'),'required',FALSE),
+      JSON_OBJECT('key','vehicle_type','label','Vehicle type','type','select','options',JSON_ARRAY('SUV','Crossover','Sedan','Hatchback','Wagon','Coupe','Pickup','Other'),'required',FALSE),
+      JSON_OBJECT('key','engine_cc','label','Engine capacity (cc)','type','number','required',FALSE)
     ) AS attribute_schema, 1 AS display_order
   UNION ALL
   SELECT 'vehicles', 'Motorcycles', 'motorcycles', 'Motorcycles and scooters',

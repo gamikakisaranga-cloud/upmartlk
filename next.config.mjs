@@ -2,6 +2,9 @@
 const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  experimental: {
+    serverComponentsExternalPackages: ['@tensorflow/tfjs', 'nsfwjs'],
+  },
   async headers() {
     return [{
       source: '/:path*',

@@ -12,6 +12,7 @@ A Next.js App Router + Node.js + MySQL starter for a Sri Lankan classifieds mark
 - MySQL 8+ accessed directly with `mysql2` (no ORM)
 - NextAuth Credentials provider with JWT sessions; bcrypt password hashes
 - Zod request validation and content-sniffed JPEG/PNG/WebP uploads
+- Local MobileNetV2 image screening for ad photos and member-shop images; rejected adult-content upload requests count one violation, and the fourth blocks the account
 
 ## Features included
 
@@ -31,6 +32,9 @@ A Next.js App Router + Node.js + MySQL starter for a Sri Lankan classifieds mark
 - Private, listing-based buyer/seller messaging with an inbox, unread indicators, and automatic message refresh
 - Admin panel for moderating listing visibility, removing listings and managing user roles/access
 - Admin CMS for editing the Terms, Privacy and Safety pages and managing marketplace category visibility, labels, descriptions and ordering
+- Inventory-backed SEO landing pages for active categories, subcategories, Sri Lankan districts, vehicle types, brands and models; thin combinations stay out of the index
+- Dynamic listing metadata and vehicle specifications, XML sitemap index/parts, robots policy, structured data and listing Open Graph cards
+- Admin SEO panel with real listing-quality counters, optional Google Search Console performance reports and an editorial draft/review/publish queue
 - MySQL schema and indexes for users, categories, subcategories, listings, listing images and saved listings
 - Safety page and starter Terms/Privacy content (replace with reviewed legal policies before launch)
 
@@ -93,9 +97,30 @@ If `DATABASE_URL` is absent or the database cannot be reached, the homepage fall
 
 Local demo user (regular `USER` role): **demo.user@upmart.lk** / **Umm1Jh_cxdBODF!7**. The setup SQL seeds this account with a bcrypt password hash. This shared demo credential is for local development only; change or remove it before deploying publicly.
 
+## Organic search and Google Search Console
+
+Set `NEXTAUTH_URL` to the canonical production HTTPS origin before deployment. `/sitemap.xml` provides a sitemap index; listing parts are generated in batches, and category, district, subcategory, brand/model and guide URLs are included only when backed by active records. Indexable inventory is refreshed from the database, not seeded with estimated ranking or search-volume figures. English/Sinhala/Tamil UI preferences are cookie-based today, not separate translated URL versions, so the app intentionally does not emit hreflang until language-specific routes and translations exist.
+
+The SEO tab in `/admin` can display Search Console query and landing-page metrics for Sri Lanka. To enable it:
+
+1. Verify the production site in Google Search Console and add the OAuth user as a property owner/user.
+2. Create OAuth credentials with the `https://www.googleapis.com/auth/webmasters.readonly` scope and obtain a refresh token through Google's OAuth consent flow.
+3. Configure `GOOGLE_SEARCH_CONSOLE_PROPERTY` (the exact URL-prefix property or `sc-domain:example.lk`), `GOOGLE_SEARCH_CONSOLE_CLIENT_ID`, `GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET`, and `GOOGLE_SEARCH_CONSOLE_REFRESH_TOKEN` as server-only environment variables.
+4. Restart/redeploy, open **Admin → SEO**, and submit `https://<production-host>/sitemap.xml` in Search Console.
+
+The dashboard uses Search Console's Sri Lanka country filter and a completed 28-day range with a four-day reporting delay. Search Console reports UpMart's clicks, impressions, CTR and average position; it does not provide market-wide keyword volume or competitor rankings. Target phrases and intent labels in the UI are planning hypotheses, not volume research. Validate monthly search volume and paid-search competition in Google Ads Keyword Planner before assigning quantitative targets. No third-party rank tracker or Google Analytics/Tag Manager integration is configured.
+
+### Public competitor observations
+
+On 2026-12-29, public car-search pages for [ikman.lk](https://ikman.lk/si/ads/sri-lanka/cars) and [riyasewana.com](https://riyasewana.com/search/cars) showed inventory-first search results with location, vehicle details, price and pagination. The rendered ikman page showed 9,131 car ads and Riyasewana showed 23,851 results at the time checked; these are volatile on-page listing counts, not search volumes or proof of organic rank. PatPat's guessed vehicle path was unavailable in the check, so no competitor ranking, link profile or technical weakness is claimed for it. UpMart's sustainable gap strategy is to improve listing completeness, keep relevant inventory pages crawlable, and build genuinely useful local editorial content. Competitor backlinks and SERP share still require a reputable SEO data source and manual review.
+
+Editorial suggestions in the admin queue remain drafts until an administrator writes/validates the article and explicitly publishes it. Do not generate or publish unreviewed content or extrapolate local market prices without a reliable source.
+
 ### User dashboard and administrator access
 
-After signing in, use **Dashboard** in the navigation or visit `/dashboard` to mark your ads sold, relist sold ads, delete your ads or open saved listings. Administrators can visit `/admin` to change listing visibility/status, remove listings, grant or remove admin roles, and disable or enable user accounts. These actions are checked against the current MySQL account on the server; the last active administrator cannot be disabled or demoted.
+After signing in, use **Dashboard** in the navigation or visit `/dashboard` to mark your ads sold, relist sold ads, delete your ads or open saved listings. Administrators can visit `/admin` to change listing visibility/status, remove listings, grant or remove admin roles, and disable or enable user accounts. The Users tab shows adult-image violations; enabling an account unblocks it and resets its violation count. These actions are checked against the current MySQL account on the server; the last active administrator cannot be disabled or demoted.
+
+Ad photos and member-shop logos/covers are screened locally on the application server using the NSFWJS MobileNetV2 model and TensorFlow.js CPU backend. Images are not sent to an external moderation service. Porn/Hentai predictions at 0.55 or higher and Sexy predictions at 0.8 or higher are rejected. Every rejected upload request adds one violation, including repeated attempts to upload the same image; an upload with multiple offending images still counts once. The fourth violation disables the account. Run `npm run db:setup` to apply the moderation-strike column migration.
 
 The **Content** tab in `/admin` edits the public Terms, Privacy and Safety pages and marketplace category labels, descriptions, display order and visibility. Changes are stored in MySQL and rendered as plain text (not HTML). Run `npm run db:setup` to apply the CMS migration before using this tab. Hidden categories keep their existing listings but no longer appear in category discovery.
 
@@ -113,7 +138,7 @@ The command prints the temporary password once. Sign in using the printed email 
 
 ## MySQL database
 
-The app uses MySQL directly through `mysql2`; it does not use Prisma or another database system. The complete schema, idempotent starter categories and sample listings are in `database/schema.sql`; additive migrations create the membership, messaging and monthly listing-history tables. It creates `users`, `categories`, `subcategories`, `listings`, `listing_images`, `saved_listings` and the indexed `listing_attribute_values` search table, with their indexes and foreign keys. The sample listings belong to an inactive, non-login demo seller account and have no seller contact number. `subcategories.attribute_schema` is JSON and drives category-specific listing fields and filters. Land listings specify a size in Perches or Sqft, and the asking price is shown as a rate per selected unit.
+The app uses MySQL directly through `mysql2`; it does not use Prisma or another database system. The complete schema, idempotent starter categories and sample listings are in `database/schema.sql`; additive migrations create the membership, messaging, monthly listing-history and listing/shop device-view tables. Ad and shop views count once per browser/device per page; clearing the browser's site data may create a new device identifier. It creates `users`, `categories`, `subcategories`, `listings`, `listing_images`, `member_shops`, `listing_device_views`, `shop_device_views`, `saved_listings` and the indexed `listing_attribute_values` search table, with their indexes and foreign keys. The sample listings belong to an inactive, non-login demo seller account and have no seller contact number. `subcategories.attribute_schema` is JSON and drives category-specific listing fields and filters. Land listings specify a size in Perches or Sqft, and the asking price is shown as a rate per selected unit.
 
 Useful commands:
 

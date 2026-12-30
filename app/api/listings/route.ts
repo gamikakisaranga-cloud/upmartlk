@@ -3,19 +3,27 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
-import { getServerSession } from 'next-auth';
 import { queryRows, withTransaction } from '@/lib/mysql';
 import type { ResultSetHeader } from 'mysql2/promise';
-import { authOptions } from '@/lib/auth';
+import { getActiveUser } from '@/lib/auth';
 import { slugify } from '@/lib/slug';
 import { DISTRICTS_BY_PROVINCE } from '@/lib/locations';
 import { watermarkImage, type WatermarkFormat } from '@/lib/watermark';
-import { listingInputSchema, validateListingAttributes } from '@/lib/listing-schema';
+import { listingInputSchema, validateListingAttributes, validateListingCondition } from '@/lib/listing-schema';
+import { searchTokenRegex, tokenizeSearchQuery } from '@/lib/search';
+import {
+  ADULT_IMAGE_VIOLATION_LIMIT,
+  AdultImageDetectedError,
+  ImageModerationUnavailableError,
+  assertImageIsAllowed,
+  recordAdultImageViolation,
+} from '@/lib/image-moderation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const IMAGE_LIMIT = 8;
+const MEMBER_IMAGE_LIMIT = 15;
+const NORMAL_IMAGE_LIMIT = 5;
 const uploadSizeMb = Number(process.env.MAX_UPLOAD_SIZE_MB ?? 5);
 const MAX_FILE_BYTES = (Number.isFinite(uploadSizeMb) && uploadSizeMb > 0 ? uploadSizeMb : 5) * 1024 * 1024;
 const ALLOWED_IMAGE_EXTENSIONS = new Set<string>(['jpg', 'png', 'webp']);
@@ -69,7 +77,7 @@ export async function GET(request: NextRequest) {
     if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
       return jsonError('Minimum price cannot exceed maximum price.', 422);
     }
-    const sort = one('sort') || 'newest';
+    const sort = one('sort') || (q ? 'relevance' : 'newest');
     const sortable = ['newest', 'oldest', 'price_asc', 'price_desc', 'popular', 'relevance'];
     if (!sortable.includes(sort)) return jsonError('Choose a supported sort order.', 422);
     const dateFrom = one('dateFrom');
@@ -100,11 +108,19 @@ export async function GET(request: NextRequest) {
     const clauses = ['l.status = ?', '(l.expires_at IS NULL OR l.expires_at > CURRENT_TIMESTAMP)'];
     const values: (string | number)[] = ['ACTIVE'];
     if (q) {
-      const escaped = q.replace(/[\\%_]/g, '\\$&');
-      clauses.push(`(l.title LIKE ? OR l.description LIKE ? OR l.city LIKE ? OR l.district LIKE ?
-        OR EXISTS (SELECT 1 FROM listing_attribute_values qav WHERE qav.listing_id = l.id
-          AND qav.text_value LIKE ? ESCAPE '\\\\'))`);
-      values.push(...Array(5).fill(`%${escaped}%`));
+      const tokens = tokenizeSearchQuery(q);
+      if (tokens.length === 0) {
+        clauses.push('1 = 0');
+      } else {
+        for (const token of tokens) {
+          const pattern = searchTokenRegex(token);
+          clauses.push(`(l.title REGEXP ? OR l.description REGEXP ? OR c.name REGEXP ? OR sc.name REGEXP ?
+            OR l.city REGEXP ? OR l.district REGEXP ?
+            OR EXISTS (SELECT 1 FROM listing_attribute_values qav WHERE qav.listing_id = l.id
+              AND qav.text_value REGEXP ?))`);
+          values.push(...Array(7).fill(pattern));
+        }
+      }
     }
     if (category) {
       clauses.push('c.slug = ?');
@@ -228,6 +244,26 @@ export async function GET(request: NextRequest) {
         values.push(key, `${normalized.replace(/[\\%_]/g, '\\$&')}%`);
       }
     }
+    const relevanceTokens = tokenizeSearchQuery(q);
+    const relevanceOrder = q && relevanceTokens.length > 0
+      ? (() => {
+        const escapedQuery = q.replace(/[\\%_]/g, '\\$&');
+        const tokenMatch = (column: string) => relevanceTokens.map(() => `${column} REGEXP ?`).join(' AND ');
+        return {
+          sql: `CASE WHEN LOWER(l.title) = LOWER(?) THEN 0
+            WHEN l.title LIKE ? ESCAPE '\\\\' THEN 1
+            WHEN (${tokenMatch('l.title')}) THEN 2
+            WHEN ((${tokenMatch('c.name')}) OR (${tokenMatch('sc.name')})) THEN 3
+            ELSE 4 END, l.created_at DESC, l.id DESC`,
+          values: [
+            q, `${escapedQuery}%`,
+            ...relevanceTokens.map(searchTokenRegex),
+            ...relevanceTokens.map(searchTokenRegex),
+            ...relevanceTokens.map(searchTokenRegex),
+          ],
+        };
+      })()
+      : null;
     const orderBy = sort === 'price_asc'
       ? 'l.price IS NULL ASC, l.price ASC, l.id DESC'
       : sort === 'price_desc'
@@ -236,10 +272,10 @@ export async function GET(request: NextRequest) {
           ? 'l.created_at ASC, l.id ASC'
           : sort === 'popular'
             ? 'l.views_count DESC, l.id DESC'
-            : sort === 'relevance' && q
-              ? `CASE WHEN l.title = ? THEN 0 WHEN l.title LIKE ? THEN 1 ELSE 2 END, l.created_at DESC, l.id DESC`
+            : sort === 'relevance' && relevanceOrder
+              ? relevanceOrder.sql
               : 'l.created_at DESC, l.id DESC';
-    const orderValues = sort === 'relevance' && q ? [q, `${q.replace(/[\\%_]/g, '\\$&')}%`] : [];
+    const orderValues = sort === 'relevance' && relevanceOrder ? relevanceOrder.values : [];
     const filterSql = clauses.join(' AND ');
     const [rows, countRows] = await Promise.all([
       queryRows(`SELECT CAST(l.id AS CHAR) AS id, CAST(l.user_id AS CHAR) AS userId,
@@ -251,6 +287,7 @@ export async function GET(request: NextRequest) {
           c.name AS categoryName, c.slug AS categorySlug,
           sc.name AS subcategoryName, sc.slug AS subcategorySlug,
           u.full_name AS sellerName, u.is_email_verified AS sellerVerified,
+          EXISTS (SELECT 1 FROM membership_requests mr WHERE mr.user_id = l.user_id AND mr.status = 'APPROVED') AS isMember,
           COALESCE(u.whatsapp_number, u.phone_number) AS contactPhone,
           (l.contact_preference IN ('WHATSAPP', 'BOTH')) AS allowWhatsApp,
           (SELECT JSON_OBJECT('url', image.image_url, 'altText', image.alt_text)
@@ -280,6 +317,7 @@ export async function GET(request: NextRequest) {
       createdAt: new Date(row.createdAt).toISOString(), updatedAt: new Date(row.updatedAt).toISOString(),
       category: { name: row.categoryName, slug: row.categorySlug },
       subcategory: { name: row.subcategoryName, slug: row.subcategorySlug },
+      isMember: Boolean(row.isMember),
       user: { fullName: row.sellerName, isVerified: Boolean(row.sellerVerified) },
       contactPhone: row.contactPhone, allowWhatsApp: Boolean(row.allowWhatsApp),
       images: row.image ? [typeof row.image === 'string' ? JSON.parse(row.image) : row.image] : [],
@@ -302,9 +340,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession(authOptions);
-  const userId = session?.user?.id;
-  if (!userId) return jsonError('Sign in to publish a free ad.', 401);
+  const user = await getActiveUser();
+  const userId = user?.id;
+  if (!userId) return jsonError('Sign in with an active account to publish a free ad.', 401);
 
   const writtenFiles: string[] = [];
   try {
@@ -333,6 +371,8 @@ export async function POST(request: NextRequest) {
     const subcategory = subcategories[0];
     if (!subcategory) return jsonError('Choose a valid category and subcategory.', 422);
 
+    const conditionError = validateListingCondition(subcategory.categorySlug, input.condition);
+    if (conditionError) return jsonError(conditionError, 422);
     const isLandListing = subcategory.categorySlug === 'property' && subcategory.subcategorySlug === 'land';
     const schema = Array.isArray(subcategory.attributeSchema) ? subcategory.attributeSchema : [];
     const attributeError = validateListingAttributes(schema, input.dynamicAttributes, isLandListing);
@@ -351,7 +391,9 @@ export async function POST(request: NextRequest) {
 
     const files = formData.getAll('images').filter((value): value is File => typeof File !== 'undefined' && value instanceof File && value.size > 0);
     if (files.length < 1) return jsonError('Add at least one photo to publish your ad.', 422);
-    if (files.length > IMAGE_LIMIT) return jsonError(`Upload no more than ${IMAGE_LIMIT} photos.`, 422);
+    const isMember = membershipRows[0]?.status === 'APPROVED';
+    const imageLimit = isMember ? MEMBER_IMAGE_LIMIT : NORMAL_IMAGE_LIMIT;
+    if (files.length > imageLimit) return jsonError(`Upload no more than ${imageLimit} photos${isMember ? ' for a member ad' : ''}.`, 422);
 
     const preparedFiles: { buffer: Buffer; extension: string }[] = [];
     for (const file of files) {
@@ -360,6 +402,29 @@ export async function POST(request: NextRequest) {
       const detected = await fileTypeFromBuffer(buffer);
       if (!detected || !['image/jpeg', 'image/png', 'image/webp'].includes(detected.mime) || !isWatermarkFormat(detected.ext)) {
         return jsonError('Photos must be valid JPEG, PNG, or WebP images.', 415);
+      }
+      try {
+        await assertImageIsAllowed(buffer);
+      } catch (error) {
+        if (error instanceof AdultImageDetectedError) {
+          try {
+            const violation = await recordAdultImageViolation(userId);
+            return jsonError(
+              violation.blocked
+                ? `Adult content was detected. This was violation ${violation.strikes}; your account has been blocked. Contact an administrator to restore access.`
+                : `Adult content was detected. This upload was rejected (violation ${violation.strikes} of ${ADULT_IMAGE_VIOLATION_LIMIT}).`,
+              violation.blocked ? 403 : 422,
+            );
+          } catch (recordError) {
+            console.error('Could not record an adult-image violation.', recordError);
+            return jsonError('The image was rejected, but its moderation result could not be recorded. Please try again.', 500);
+          }
+        }
+        if (error instanceof ImageModerationUnavailableError) {
+          console.error('Local image moderation failed.', error.cause);
+          return jsonError('Image safety screening is temporarily unavailable. Please try again later.', 503);
+        }
+        throw error;
       }
       let watermarked: Buffer;
       try {

@@ -13,6 +13,7 @@ export default async function MembershipPage() {
   const benefits = [
     'Post free listings across all marketplace categories',
     'Manage, update, and mark your listings as sold',
+    'Create and publish a public member shop',
     'Save listings and contact sellers',
     'Access your account settings and listing dashboard',
   ];

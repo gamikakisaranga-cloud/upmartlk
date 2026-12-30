@@ -8,6 +8,9 @@ import type { ListingCardData } from '@/lib/demo-listings';
 import { DISTRICTS_BY_PROVINCE, PROVINCES } from '@/lib/locations';
 import { useLanguage } from '@/components/language-provider';
 import { getCategoryNameKey } from '@/lib/i18n';
+import { getListingConditionOptions } from '@/lib/listing-display';
+import { getVehicleMakes, getVehicleModels } from '@/lib/vehicle-catalog';
+import { VehicleCatalogSelect } from '@/components/vehicle-catalog-select';
 
 type AttributeField = {
   key: string;
@@ -184,6 +187,14 @@ export function SearchExperience() {
     [selectedCategory, draft.subcategory],
   );
   const attributes = selectedSubcategory?.attributeSchema ?? [];
+  const searchAttributes = selectedCategory?.slug === 'vehicles'
+    ? [
+      { key: 'make', label: 'Make', type: 'text' as const },
+      { key: 'model', label: 'Model', type: 'text' as const },
+      ...attributes.filter((field) => field.key !== 'make' && field.key !== 'model'),
+    ]
+    : attributes;
+  const conditionOptions = getListingConditionOptions(selectedCategory?.slug);
   const districts = draft.province ? DISTRICTS_BY_PROVINCE[draft.province] ?? [] : [];
 
   const navigate = useCallback((params: URLSearchParams, replace = false) => {
@@ -198,6 +209,17 @@ export function SearchExperience() {
       const next = { ...current };
       if (value) next[key] = value;
       else delete next[key];
+      return next;
+    });
+    setValidationError('');
+  }
+
+  function updateVehicleFilter(key: string, value: string) {
+    setDraft((current) => {
+      const next = { ...current };
+      if (value) next[key] = value;
+      else delete next[key];
+      if (key === 'attr[make]') delete next['attr[model]'];
       return next;
     });
     setValidationError('');
@@ -309,12 +331,12 @@ export function SearchExperience() {
 
     <fieldset className="space-y-3"><legend className="label-base">{t('search.price')}</legend><div className="grid grid-cols-2 gap-2"><label><span className="sr-only">{t('search.minimum')}</span><input className="input-base" type="number" min="0" inputMode="numeric" value={draft.minPrice ?? ''} onChange={(event) => updateDraft('minPrice', event.target.value)} placeholder={t('search.minimum')} /></label><label><span className="sr-only">{t('search.maximum')}</span><input className="input-base" type="number" min="0" inputMode="numeric" value={draft.maxPrice ?? ''} onChange={(event) => updateDraft('maxPrice', event.target.value)} placeholder={t('search.maximum')} /></label></div></fieldset>
 
-    <label className="block"><span className="label-base">{t('search.condition')}</span><select className="input-base" value={draft.condition ?? ''} onChange={(event) => updateDraft('condition', event.target.value)}><option value="">{t('search.anyCondition')}</option><option value="NEW">{t('search.new')}</option><option value="LIKE_NEW">{t('search.likeNew')}</option><option value="GOOD">{t('search.good')}</option><option value="FAIR">{t('search.fair')}</option><option value="FOR_PARTS">{t('search.parts')}</option><option value="NOT_APPLICABLE">{t('search.notApplicable')}</option></select></label>
+    <label className="block"><span className="label-base">{t('search.condition')}</span><select className="input-base" value={draft.condition ?? ''} onChange={(event) => updateDraft('condition', event.target.value)}><option value="">{t('search.anyCondition')}</option>{conditionOptions.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select></label>
     <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-600"><input type="checkbox" checked={draft.verified === 'true'} onChange={(event) => updateDraft('verified', event.target.checked ? 'true' : '')} className="h-4 w-4 accent-[#FFC000]" />{t('search.verified')}</label>
     <fieldset className="space-y-3"><legend className="label-base">{t('search.dateListed')}</legend><label className="block"><span className="sr-only">{t('search.listedFrom')}</span><input className="input-base" type="date" value={draft.dateFrom ?? ''} onChange={(event) => updateDraft('dateFrom', event.target.value)} /></label><label className="block"><span className="sr-only">{t('search.listedThrough')}</span><input className="input-base" type="date" value={draft.dateTo ?? ''} onChange={(event) => updateDraft('dateTo', event.target.value)} /></label></fieldset>
 
-    {attributes.length > 0 && <fieldset className="space-y-3 border-t border-slate-100 pt-4"><legend className="label-base">{selectedSubcategory?.name} details</legend>
-      {attributes.map((field) => {
+    {searchAttributes.length > 0 && <fieldset className="space-y-3 border-t border-slate-100 pt-4"><legend className="label-base">{selectedSubcategory?.name ?? selectedCategory?.name} details</legend>
+      {searchAttributes.map((field) => {
         const keyLower = field.key.toLowerCase();
         if (field.type === 'number') {
           const isYear = keyLower === 'year';
@@ -324,7 +346,22 @@ export function SearchExperience() {
           return <div key={field.key}><span className="label-base">{field.label} range</span><div className="grid grid-cols-2 gap-2"><input className="input-base" type="number" min="0" inputMode="numeric" aria-label={`Minimum ${field.label}`} placeholder="Min" value={draft[minKey] ?? ''} onChange={(event) => updateDraft(minKey, event.target.value)} /><input className="input-base" type="number" min="0" inputMode="numeric" aria-label={`Maximum ${field.label}`} placeholder="Max" value={draft[maxKey] ?? ''} onChange={(event) => updateDraft(maxKey, event.target.value)} /></div></div>;
         }
         const key = `attr[${field.key}]`;
-        return <label key={field.key} className="block"><span className="label-base">{field.label}{field.suffix ? ` (${field.suffix})` : ''}</span>{field.type === 'select' ? <select className="input-base" value={draft[key] ?? ''} onChange={(event) => updateDraft(key, event.target.value)}><option value="">Any</option>{(field.options ?? []).map((option) => <option key={option}>{option}</option>)}</select> : <input className="input-base" type="text" value={draft[key] ?? ''} onChange={(event) => updateDraft(key, event.target.value)} placeholder={`Any ${field.label.toLowerCase()}`} />}</label>;
+        const hasVehicleSuggestions = selectedCategory?.slug === 'vehicles' && (field.key === 'make' || field.key === 'model');
+        const suggestions = hasVehicleSuggestions
+          ? field.key === 'make'
+            ? getVehicleMakes(selectedSubcategory?.slug)
+            : getVehicleModels(selectedSubcategory?.slug, draft['attr[make]'] ?? '')
+          : [];
+        return <label key={field.key} className="block"><span className="label-base">{field.label}{field.suffix ? ` (${field.suffix})` : ''}</span>{field.type === 'select' ? <select className="input-base" value={draft[key] ?? ''} onChange={(event) => updateDraft(key, event.target.value)}><option value="">Any</option>{(field.options ?? []).map((option) => <option key={option}>{option}</option>)}</select> : hasVehicleSuggestions
+          ? <VehicleCatalogSelect
+            key={`${field.key}-${field.key === 'model' ? draft['attr[make]'] ?? '' : ''}`}
+            value={draft[key] ?? ''}
+            options={suggestions}
+            placeholder={`Any ${field.label.toLowerCase()}`}
+            customPlaceholder={`Enter a custom ${field.label.toLowerCase()}`}
+            onChange={(value) => updateVehicleFilter(key, value)}
+          />
+          : <input className="input-base" type="text" value={draft[key] ?? ''} onChange={(event) => updateDraft(key, event.target.value)} placeholder={`Any ${field.label.toLowerCase()}`} />}</label>;
       })}
     </fieldset>}
 
@@ -341,7 +378,7 @@ export function SearchExperience() {
     <div className="mb-6"><p className="section-kicker">{t('search.kicker')}</p><h1 className="mt-2 text-3xl font-black tracking-[-.05em] text-mart">{t('search.title')}</h1><p className="mt-2 text-sm text-slate-500">{t('search.description')}</p></div>
     <form onSubmit={applyFilters} className="relative z-20 mb-5 flex gap-2">
       <div className="relative min-w-0 flex-1">
-        <div className="flex min-h-12 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 shadow-[0_3px_14px_rgba(30,35,42,.035)]"><Search size={18} className="shrink-0 text-slate-400" /><input className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none" value={draft.q ?? ''} onFocus={() => setSuggestionsOpen(true)} onChange={(event) => { updateDraft('q', event.target.value); setSuggestionsOpen(true); }} placeholder={t('search.placeholder')} aria-label={t('header.searchListings')} /><button type="button" aria-label={t('search.clear')} onClick={() => { updateDraft('q', ''); setSuggestions([]); }} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={16} /></button></div>
+        <div className="flex min-h-12 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 shadow-[0_3px_14px_rgba(30,35,42,.035)]"><Search size={18} className="shrink-0 text-slate-400" /><input className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none sm:text-sm" value={draft.q ?? ''} onFocus={() => setSuggestionsOpen(true)} onChange={(event) => { updateDraft('q', event.target.value); setSuggestionsOpen(true); }} placeholder={t('search.placeholder')} aria-label={t('header.searchListings')} /><button type="button" aria-label={t('search.clear')} onClick={() => { updateDraft('q', ''); setSuggestions([]); }} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={16} /></button></div>
         {suggestionsOpen && (suggestions.length > 0 || suggestionError) && <div className="absolute left-0 right-0 top-full mt-2 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-lift">
           {suggestions.map((suggestion, index) => <button type="button" key={`${suggestion.kind}-${suggestion.label}-${index}`} onClick={() => selectSuggestion(suggestion)} className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm hover:bg-amber-50"><span className="min-w-0 truncate font-semibold text-mart">{suggestion.label}<span className="ml-2 text-xs font-normal text-slate-400">{suggestion.kind === 'category' ? t('search.categoryType') : suggestion.kind === 'subcategory' ? suggestion.parent : t('search.listingType')}</span></span><Search size={14} className="shrink-0 text-slate-400" /></button>)}
           {suggestionError && <p className="px-3 py-2 text-xs text-rose-700">{suggestionError}</p>}
@@ -364,7 +401,7 @@ export function SearchExperience() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3"><button onClick={() => setMobileFiltersOpen(true)} className="btn-secondary px-3 py-2.5 lg:hidden"><SlidersHorizontal size={16} /> {t('search.filters')}</button><p className="text-sm text-slate-600">{loading ? t('search.searching') : <><strong className="font-extrabold text-mart">{pagination.total.toLocaleString(`${locale}-LK`)}</strong> {pagination.total === 1 ? t('search.listing') : t('search.listings')}</>}</p></div>
           <label className="flex items-center gap-2 text-xs font-bold text-slate-500">{t('search.sort')}
-            <select value={draft.sort ?? 'newest'} onChange={(event) => { const params = new URLSearchParams(queryString); if (event.target.value === 'newest') params.delete('sort'); else params.set('sort', event.target.value); navigate(params); }} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 outline-none focus:border-amber-300"><option value="relevance" disabled={!selected.q}>{t('search.relevance')}</option><option value="newest">{t('search.newest')}</option><option value="oldest">{t('search.oldest')}</option><option value="price_asc">{t('search.priceLowHigh')}</option><option value="price_desc">{t('search.priceHighLow')}</option><option value="popular">{t('search.mostViewed')}</option></select>
+            <select value={draft.sort ?? (selected.q ? 'relevance' : 'newest')} onChange={(event) => { const params = new URLSearchParams(queryString); if (event.target.value === 'newest' && !selected.q) params.delete('sort'); else params.set('sort', event.target.value); navigate(params); }} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 outline-none focus:border-amber-300"><option value="relevance" disabled={!selected.q}>{t('search.relevance')}</option><option value="newest">{t('search.newest')}</option><option value="oldest">{t('search.oldest')}</option><option value="price_asc">{t('search.priceLowHigh')}</option><option value="price_desc">{t('search.priceHighLow')}</option><option value="popular">{t('search.mostViewed')}</option></select>
           </label>
         </div>
 

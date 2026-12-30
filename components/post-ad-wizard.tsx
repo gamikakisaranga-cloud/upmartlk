@@ -7,7 +7,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, ChevronDown, CloudUpload, ImagePlus, LoaderCircle, MapPin, ShieldCheck, X } from 'lucide-react';
 import { DISTRICTS_BY_PROVINCE, PROVINCES } from '@/lib/locations';
-import { getListingAttributes } from '@/lib/listing-display';
+import { getListingAttributes, getListingConditionOptions } from '@/lib/listing-display';
+import { getVehicleMakes, getVehicleModels } from '@/lib/vehicle-catalog';
+import { VehicleCatalogSelect } from '@/components/vehicle-catalog-select';
 import { getCategoryNameKey } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import { useLanguage } from '@/components/language-provider';
@@ -50,6 +52,28 @@ export function PostAdWizard({ listingId }: { listingId?: string }) {
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [success, setSuccess] = useState('');
+  const [isMember, setIsMember] = useState(false);
+  const imageLimit = isMember ? 15 : 5;
+
+  useEffect(() => {
+    if (!session?.user) {
+      setIsMember(false);
+      return;
+    }
+    let alive = true;
+    fetch('/api/membership-request', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return response.json();
+      })
+      .then((result) => {
+        if (alive) setIsMember(result?.request?.status === 'APPROVED');
+      })
+      .catch(() => {
+        if (alive) setIsMember(false);
+      });
+    return () => { alive = false; };
+  }, [session?.user]);
 
   useEffect(() => {
     let alive = true;
@@ -103,6 +127,7 @@ export function PostAdWizard({ listingId }: { listingId?: string }) {
   const selectedCategory = categories.find((category) => category.id === form.categoryId);
   const selectedSubcategory = selectedCategory?.subcategories.find((subcategory) => subcategory.id === form.subcategoryId);
   const selectedCategoryNameKey = selectedCategory ? getCategoryNameKey(selectedCategory.slug) : undefined;
+  const conditionOptions = getListingConditionOptions(selectedCategory?.slug);
   const attributeFields: AttributeField[] = Array.isArray(selectedSubcategory?.attributeSchema) ? selectedSubcategory!.attributeSchema as AttributeField[] : [];
   const isLandListing = selectedCategory?.slug === 'property' && selectedSubcategory?.slug === 'land';
   const visibleAttributeFields = isLandListing
@@ -122,11 +147,21 @@ export function PostAdWizard({ listingId }: { listingId?: string }) {
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) { setForm((current) => ({ ...current, [key]: value })); }
-  function updateAttribute(key: string, value: string) { setForm((current) => ({ ...current, dynamicAttributes: { ...current.dynamicAttributes, [key]: value } })); }
+  function updateAttribute(key: string, value: string) {
+    setForm((current) => {
+      const dynamicAttributes = { ...current.dynamicAttributes, [key]: value };
+      if (selectedCategory?.slug === 'vehicles' && key === 'make' && value !== current.dynamicAttributes.make) {
+        delete dynamicAttributes.model;
+      }
+      return { ...current, dynamicAttributes };
+    });
+  }
   function addFiles(input: FileList | File[]) {
     const picked = Array.from(input).filter((file) => file.type.startsWith('image/'));
-    setFiles((current) => [...current, ...picked].slice(0, 8));
-    setError('');
+    const next = [...files, ...picked];
+    if (next.length > imageLimit) setError(`You can upload up to ${imageLimit} photos${isMember ? ' with membership' : ''}.`);
+    else setError('');
+    setFiles(next.slice(0, imageLimit));
   }
   function onDrop(event: DragEvent<HTMLDivElement>) { event.preventDefault(); setDragging(false); addFiles(event.dataTransfer.files); }
   function onPick(event: ChangeEvent<HTMLInputElement>) { if (event.target.files) addFiles(event.target.files); event.target.value = ''; }
@@ -210,7 +245,7 @@ export function PostAdWizard({ listingId }: { listingId?: string }) {
 
           <AnimatePresence mode="wait">
             {step === 0 && <motion.div key="category" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} className="grid gap-5 sm:grid-cols-2">
-              <label><span className="label-base">{t('post.mainCategory')} <span className="text-rose-500">*</span></span><div className="relative"><select className="input-base appearance-none pr-10" disabled={Boolean(listingId)} value={form.categoryId} onChange={(event) => { update('categoryId', event.target.value); update('subcategoryId', ''); update('dynamicAttributes', {}); }}><option value="">{t('post.selectCategory')}</option>{categories.map((category) => { const nameKey = getCategoryNameKey(category.slug); return <option key={category.id} value={category.id}>{nameKey ? t(nameKey) : category.name}</option>; })}</select><ChevronDown size={17} className="pointer-events-none absolute right-3 top-4 text-slate-400" /></div></label>
+              <label><span className="label-base">{t('post.mainCategory')} <span className="text-rose-500">*</span></span><div className="relative"><select className="input-base appearance-none pr-10" disabled={Boolean(listingId)} value={form.categoryId} onChange={(event) => { const categoryId = event.target.value; const category = categories.find((item) => item.id === categoryId); const options = getListingConditionOptions(category?.slug); setForm((current) => ({ ...current, categoryId, subcategoryId: '', dynamicAttributes: {}, condition: options.some((option) => option.value === current.condition) ? current.condition : 'GOOD' })); }}><option value="">{t('post.selectCategory')}</option>{categories.map((category) => { const nameKey = getCategoryNameKey(category.slug); return <option key={category.id} value={category.id}>{nameKey ? t(nameKey) : category.name}</option>; })}</select><ChevronDown size={17} className="pointer-events-none absolute right-3 top-4 text-slate-400" /></div></label>
               <label><span className="label-base">{t('post.subcategory')} <span className="text-rose-500">*</span></span><div className="relative"><select className="input-base appearance-none pr-10" value={form.subcategoryId} disabled={!selectedCategory || Boolean(listingId)} onChange={(event) => { update('subcategoryId', event.target.value); update('dynamicAttributes', {}); }}><option value="">{t('post.selectSubcategory')}</option>{selectedCategory?.subcategories.map((subcategory) => <option key={subcategory.id} value={subcategory.id}>{subcategory.name}</option>)}</select><ChevronDown size={17} className="pointer-events-none absolute right-3 top-4 text-slate-400" /></div></label>
               {selectedCategory && <div className="sm:col-span-2 rounded-2xl border border-amber-100 bg-[#FFFBEC] p-4"><p className="text-xs font-extrabold text-mart">{t('post.category')}: {selectedCategoryNameKey ? t(selectedCategoryNameKey) : selectedCategory.name}{selectedSubcategory ? ` / ${selectedSubcategory.name}` : ''}</p><p className="mt-1 text-xs leading-5 text-slate-500">{listingId ? t('post.editCategoryHint') : t('post.fieldsBased')}</p></div>}
             </motion.div>}
@@ -235,16 +270,33 @@ export function PostAdWizard({ listingId }: { listingId?: string }) {
                 </fieldset> : <span className="block text-[10px] text-slate-400">No posting fees or payment gateway.</span>}
                 {isLandListing && <span className="block text-[10px] text-slate-400">Choose whether the price is per perch or per sqft.</span>}
               </div>
-              <label><span className="label-base">{t('post.condition')}</span><div className="relative"><select className="input-base appearance-none pr-10" value={form.condition} onChange={(event) => update('condition', event.target.value)}><option value="NEW">{t('search.new')}</option><option value="LIKE_NEW">{t('search.likeNew')}</option><option value="GOOD">{t('search.good')}</option><option value="FAIR">{t('search.fair')}</option><option value="FOR_PARTS">{t('search.parts')}</option><option value="NOT_APPLICABLE">{t('search.notApplicable')}</option></select><ChevronDown size={17} className="pointer-events-none absolute right-3 top-4 text-slate-400" /></div></label>
-              {visibleAttributeFields.length > 0 && <div className="sm:col-span-2"><div className="mb-3 border-b border-slate-100 pb-3"><h3 className="text-sm font-extrabold text-mart">{t('post.specifications')}</h3><p className="mt-1 text-xs text-slate-500">{t('post.fieldsBased')}</p></div><div className="grid gap-4 sm:grid-cols-2">{visibleAttributeFields.map((field) => <label key={field.key}><span className="label-base">{field.label}{field.required && <span className="ml-1 text-rose-500">*</span>}</span>{field.type === 'select' && !(isLandListing && field.key === 'land_size') ? <div className="relative"><select className="input-base appearance-none pr-10" value={form.dynamicAttributes[field.key] ?? ''} onChange={(event) => updateAttribute(field.key, event.target.value)}><option value="">{t('post.choose')} {field.label.toLowerCase()}</option>{(field.options ?? []).map((option) => <option key={option}>{option}</option>)}</select><ChevronDown size={17} className="pointer-events-none absolute right-3 top-4 text-slate-400" /></div> : <input className="input-base" type={isLandListing && field.key === 'land_size' ? 'number' : field.type === 'number' ? 'number' : 'text'} min={isLandListing && field.key === 'land_size' ? 0.01 : field.type === 'number' ? field.min : undefined} value={form.dynamicAttributes[field.key] ?? ''} onChange={(event) => updateAttribute(field.key, event.target.value)} placeholder={field.suffix ? `Enter ${field.label.toLowerCase()} (${field.suffix})` : `Enter ${field.label.toLowerCase()}`} />}{isLandListing && field.key === 'land_size' && <span className="mt-1.5 block text-[10px] text-slate-400">{t('post.fieldsBased')}</span>}</label>)}</div></div>}
+              <label><span className="label-base">{t('post.condition')}</span><div className="relative"><select className="input-base appearance-none pr-10" value={form.condition} onChange={(event) => update('condition', event.target.value)}>{listingId && selectedCategory?.slug === 'vehicles' && (form.condition === 'NEW' || form.condition === 'LIKE_NEW') && <option value={form.condition} hidden>{t(form.condition === 'NEW' ? 'search.new' : 'search.likeNew')}</option>}{conditionOptions.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select><ChevronDown size={17} className="pointer-events-none absolute right-3 top-4 text-slate-400" /></div></label>
+              {visibleAttributeFields.length > 0 && <div className="sm:col-span-2"><div className="mb-3 border-b border-slate-100 pb-3"><h3 className="text-sm font-extrabold text-mart">{t('post.specifications')}</h3><p className="mt-1 text-xs text-slate-500">{t('post.fieldsBased')}</p></div><div className="grid gap-4 sm:grid-cols-2">{visibleAttributeFields.map((field) => {
+                const hasVehicleSuggestions = selectedCategory?.slug === 'vehicles' && (field.key === 'make' || field.key === 'model');
+                const suggestions = hasVehicleSuggestions
+                  ? field.key === 'make'
+                    ? getVehicleMakes(selectedSubcategory?.slug)
+                    : getVehicleModels(selectedSubcategory?.slug, form.dynamicAttributes.make ?? '')
+                  : [];
+                return <label key={field.key}><span className="label-base">{field.label}{field.required && <span className="ml-1 text-rose-500">*</span>}</span>{field.type === 'select' && !(isLandListing && field.key === 'land_size') ? <div className="relative"><select className="input-base appearance-none pr-10" value={form.dynamicAttributes[field.key] ?? ''} onChange={(event) => updateAttribute(field.key, event.target.value)}><option value="">{t('post.choose')} {field.label.toLowerCase()}</option>{(field.options ?? []).map((option) => <option key={option}>{option}</option>)}</select><ChevronDown size={17} className="pointer-events-none absolute right-3 top-4 text-slate-400" /></div> : hasVehicleSuggestions
+                  ? <VehicleCatalogSelect
+                    key={`${field.key}-${field.key === 'model' ? form.dynamicAttributes.make ?? '' : ''}`}
+                    value={form.dynamicAttributes[field.key] ?? ''}
+                    options={suggestions}
+                    placeholder={`Select ${field.label.toLowerCase()}`}
+                    customPlaceholder={`Enter a custom ${field.label.toLowerCase()}`}
+                    onChange={(value) => updateAttribute(field.key, value)}
+                  />
+                  : <input className="input-base" type={isLandListing && field.key === 'land_size' ? 'number' : field.type === 'number' ? 'number' : 'text'} min={isLandListing && field.key === 'land_size' ? 0.01 : field.type === 'number' ? field.min : undefined} value={form.dynamicAttributes[field.key] ?? ''} onChange={(event) => updateAttribute(field.key, event.target.value)} placeholder={field.suffix ? `Enter ${field.label.toLowerCase()} (${field.suffix})` : `Enter ${field.label.toLowerCase()}`} />}{isLandListing && field.key === 'land_size' && <span className="mt-1.5 block text-[10px] text-slate-400">{t('post.fieldsBased')}</span>}</label>;
+              })}</div></div>}
             </motion.div>}
 
             {step === 2 && <motion.div key="photos" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}>
               {listingId ? <div className="rounded-[22px] border border-slate-200 bg-slate-50 p-5"><p className="text-sm font-extrabold text-mart">{t('post.photosWillStay')}</p><p className="mt-1 text-xs text-slate-500">{t('post.photoEditUnavailable')}</p><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{existingImages.map((image, index) => <div key={image.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><img src={image.url} alt={image.altText ?? `Listing photo ${index + 1}`} className="aspect-square w-full object-cover" /><span className="block px-2 py-1.5 text-[10px] font-bold text-slate-500">{t('post.photos')} {index + 1}</span></div>)}</div></div> : <>
                 <div onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop} className={`rounded-[22px] border-2 border-dashed p-7 text-center transition sm:p-10 ${dragging ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-slate-50/70 hover:border-amber-300'}`}>
-                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-amber-700 shadow-sm"><CloudUpload size={25} /></span><h3 className="mt-4 text-sm font-extrabold text-mart">{t('post.dragPhotos')}</h3><p className="mt-1.5 text-xs text-slate-500">{t('post.chooseImages')}</p><label className="btn-secondary mt-4 cursor-pointer">{t('post.choosePhotos')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={onPick} className="sr-only" /></label><p className="mt-4 text-[10px] text-slate-400">JPEG, PNG or WebP · Up to 8 photos · 5 MB per photo</p>
+                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-amber-700 shadow-sm"><CloudUpload size={25} /></span><h3 className="mt-4 text-sm font-extrabold text-mart">{t('post.dragPhotos')}</h3><p className="mt-1.5 text-xs text-slate-500">{t('post.chooseImages')}</p><label className="btn-secondary mt-4 cursor-pointer">{t('post.choosePhotos')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={onPick} className="sr-only" /></label><p className="mt-4 text-[10px] text-slate-400">JPEG, PNG or WebP · Up to {imageLimit} photos · 5 MB per photo{isMember ? ' · Member benefit' : ''}</p>
                 </div>
-                {files.length > 0 && <div className="mt-5"><div className="mb-3 flex items-center justify-between"><p className="text-xs font-extrabold text-mart">{t('post.photos')} ({files.length}/8)</p><button onClick={() => setFiles([])} className="text-xs font-bold text-rose-600 hover:text-rose-700">{t('post.removeAll')}</button></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{previews.map((preview, index) => <div key={`${files[index].name}-${index}`} className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100"><img src={preview} alt={`${t('post.photos')} ${index + 1}`} className="aspect-square w-full object-cover" /><span className="absolute bottom-2 left-2 rounded-lg bg-black/60 px-2 py-1 text-[10px] font-bold text-white">{t('post.photos')} {index + 1}</span><button aria-label={`${t('post.removeAll')} ${index + 1}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-slate-700 opacity-100 shadow-sm transition hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100"><X size={14} /></button></div>)}</div></div>}
+                {files.length > 0 && <div className="mt-5"><div className="mb-3 flex items-center justify-between"><p className="text-xs font-extrabold text-mart">{t('post.photos')} ({files.length}/{imageLimit})</p><button onClick={() => { setFiles([]); setError(''); }} className="text-xs font-bold text-rose-600 hover:text-rose-700">{t('post.removeAll')}</button></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{previews.map((preview, index) => <div key={`${files[index].name}-${index}`} className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100"><img src={preview} alt={`${t('post.photos')} ${index + 1}`} className="aspect-square w-full object-cover" /><span className="absolute bottom-2 left-2 rounded-lg bg-black/60 px-2 py-1 text-[10px] font-bold text-white">{t('post.photos')} {index + 1}</span><button aria-label={`${t('post.removeAll')} ${index + 1}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-slate-700 opacity-100 shadow-sm transition hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100"><X size={14} /></button></div>)}</div></div>}
                 <div className="mt-5 flex gap-3 rounded-2xl bg-amber-50 p-4"><ImagePlus size={17} className="mt-0.5 shrink-0 text-amber-700" /><p className="text-xs leading-5 text-amber-950"><strong className="font-extrabold">{t('post.photoTip')}</strong> {t('post.photoTipDescription')}</p></div>
               </>}
             </motion.div>}

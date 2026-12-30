@@ -25,7 +25,7 @@ const idSchema = z.string().regex(/^\d+$/).max(20);
 export async function GET() {
   try {
     if (!await getActiveAdmin()) return NextResponse.json({ error: 'Administrator access is required.' }, { status: 403 });
-    const [listings, users, stats] = await Promise.all([
+    const [listings, users, stats, seoStats] = await Promise.all([
       queryRows(`SELECT CAST(l.id AS CHAR) AS id, l.slug, l.title, l.price, l.status,
           l.city, l.district, l.created_at AS createdAt, l.item_condition AS \`condition\`,
           c.name AS categoryName, c.slug AS categorySlug,
@@ -37,12 +37,26 @@ export async function GET() {
         ORDER BY CASE l.status WHEN 'PENDING' THEN 0 WHEN 'ACTIVE' THEN 1 ELSE 2 END, l.created_at DESC
         LIMIT 300`),
       queryRows(`SELECT CAST(id AS CHAR) AS id, full_name AS fullName, email,
-          phone_number AS phoneNumber, role, is_active AS isActive, created_at AS createdAt
+          phone_number AS phoneNumber, role, is_active AS isActive,
+          image_moderation_strikes AS imageModerationStrikes, created_at AS createdAt
         FROM users ORDER BY created_at DESC LIMIT 300`),
       queryRows(`SELECT (SELECT COUNT(*) FROM users) AS users,
           (SELECT COUNT(*) FROM listings WHERE status = 'ACTIVE' AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)) AS activeListings,
           (SELECT COUNT(*) FROM listings WHERE status = 'PENDING' AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)) AS pendingListings,
           (SELECT COUNT(*) FROM listings WHERE status = 'SOLD' AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)) AS soldListings`),
+      queryRows(`SELECT
+          (SELECT COUNT(*) FROM listings WHERE status='ACTIVE' AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)) AS indexableListings,
+          (SELECT COUNT(*) FROM listings l WHERE l.status='ACTIVE' AND (l.expires_at IS NULL OR l.expires_at>CURRENT_TIMESTAMP)
+            AND (l.description IS NULL OR CHAR_LENGTH(TRIM(l.description)) < 80)) AS missingDescriptions,
+          (SELECT COUNT(*) FROM listings l WHERE l.status='ACTIVE' AND (l.expires_at IS NULL OR l.expires_at>CURRENT_TIMESTAMP)
+            AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.listing_id=l.id)) AS missingImages,
+          (SELECT COUNT(*) FROM listings l WHERE l.status='ACTIVE' AND (l.expires_at IS NULL OR l.expires_at>CURRENT_TIMESTAMP)
+            AND EXISTS (SELECT 1 FROM listing_images li WHERE li.listing_id=l.id AND (li.alt_text IS NULL OR TRIM(li.alt_text)=''))) AS missingAltText,
+          (SELECT COUNT(*) FROM listings l WHERE l.status='ACTIVE' AND (l.expires_at IS NULL OR l.expires_at>CURRENT_TIMESTAMP)
+            AND (l.city IS NULL OR TRIM(l.city)='' OR l.district IS NULL OR TRIM(l.district)='')) AS missingLocation,
+          (SELECT COUNT(*) FROM categories WHERE is_active=TRUE) AS activeCategories,
+          (SELECT COUNT(*) FROM seo_redirects WHERE is_active=TRUE) AS activeRedirects,
+          (SELECT COUNT(*) FROM seo_articles WHERE status='PUBLISHED') AS publishedArticles`),
     ]);
     return NextResponse.json({
       listings: listings.map((row) => ({
@@ -56,6 +70,7 @@ export async function GET() {
       })),
       users: users.map((row) => ({
         ...row, id: String(row.id), isActive: Boolean(row.isActive),
+        imageModerationStrikes: Number(row.imageModerationStrikes ?? 0),
         createdAt: new Date(row.createdAt).toISOString(),
       })),
       stats: {
@@ -63,6 +78,16 @@ export async function GET() {
         activeListings: Number(stats[0]?.activeListings ?? 0),
         pendingListings: Number(stats[0]?.pendingListings ?? 0),
         soldListings: Number(stats[0]?.soldListings ?? 0),
+      },
+      seo: {
+        indexableListings: Number(seoStats[0]?.indexableListings ?? 0),
+        missingDescriptions: Number(seoStats[0]?.missingDescriptions ?? 0),
+        missingImages: Number(seoStats[0]?.missingImages ?? 0),
+        missingAltText: Number(seoStats[0]?.missingAltText ?? 0),
+        missingLocation: Number(seoStats[0]?.missingLocation ?? 0),
+        activeCategories: Number(seoStats[0]?.activeCategories ?? 0),
+        activeRedirects: Number(seoStats[0]?.activeRedirects ?? 0),
+        publishedArticles: Number(seoStats[0]?.publishedArticles ?? 0),
       },
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
@@ -105,8 +130,15 @@ export async function PATCH(request: NextRequest) {
         if (Array.isArray(adminRows) && adminRows.length <= 1) return { lastAdmin: true };
       }
       await connection.execute(
-        'UPDATE users SET role = ?, is_active = ? WHERE id = ?',
-        [action.role ?? target.role, action.isActive ?? Boolean(target.isActive), action.id],
+        `UPDATE users SET role = ?, is_active = ?,
+           image_moderation_strikes = CASE WHEN ? THEN 0 ELSE image_moderation_strikes END
+         WHERE id = ?`,
+        [
+          action.role ?? target.role,
+          action.isActive ?? Boolean(target.isActive),
+          action.isActive === true,
+          action.id,
+        ],
       );
       return { missing: false };
     });

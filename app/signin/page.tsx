@@ -17,7 +17,7 @@ export default function SignInPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [callbackUrl, setCallbackUrl] = useState('/');
+  const [callbackUrl, setCallbackUrl] = useState('/account');
   const [form, setForm] = useState({ fullName: '', email: '', phoneNumber: '', password: '' });
 
   useEffect(() => {

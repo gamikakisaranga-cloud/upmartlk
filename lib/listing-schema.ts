@@ -6,7 +6,7 @@ export const listingInputSchema = z.object({
   categoryId: z.string().regex(/^\d+$/).max(20),
   subcategoryId: z.string().regex(/^\d+$/).max(20),
   price: z.number().nonnegative().max(9999999999.99).nullable().optional(),
-  condition: z.enum(['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS', 'NOT_APPLICABLE']).default('GOOD'),
+  condition: z.enum(['NEW', 'LIKE_NEW', 'USED', 'BRAND_NEW', 'GOOD', 'FAIR', 'FOR_PARTS', 'NOT_APPLICABLE']).default('GOOD'),
   province: z.string().trim().min(2).max(80),
   district: z.string().trim().min(2).max(80),
   city: z.string().trim().min(2).max(100),
@@ -16,6 +16,13 @@ export const listingInputSchema = z.object({
   contactPhone: z.string().trim().min(7).max(30),
   allowWhatsApp: z.boolean().default(true),
 });
+
+export function validateListingCondition(categorySlug: string, condition: string) {
+  if (categorySlug !== 'vehicles' && (condition === 'USED' || condition === 'BRAND_NEW')) {
+    return 'Used and Brand New conditions are only available for vehicles.';
+  }
+  return null;
+}
 
 type AttributeField = {
   key: string;

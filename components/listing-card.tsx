@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { Heart, MapPin, Clock3, MessageCircle, Phone, ArrowUpRight } from 'lucide-react';
+import { BadgeCheck, Heart, MapPin, Clock3, MessageCircle, Phone, ArrowUpRight } from 'lucide-react';
 import type { ListingCardData } from '@/lib/demo-listings';
-import { formatLandSize, formatListingPrice, getListingAttributes } from '@/lib/listing-display';
+import { formatLandSize, formatListingCondition, formatListingPrice, getListingAttributes } from '@/lib/listing-display';
 import { useLanguage } from '@/components/language-provider';
 import { getCategoryNameKey, translate, type Locale } from '@/lib/i18n';
 
@@ -37,9 +37,9 @@ export function ListingCard({ item, index = 0, initialSaved = false, returnTo }:
   const mileageLabel = attributes.mileage_km != null && attributes.mileage_km !== '' && Number.isFinite(mileage) && mileage >= 0
     ? `${mileage.toLocaleString('en-LK')} km`
     : null;
-  const conditionLabel = isVehicle
-    ? item.condition === 'NEW' ? t('listing.brandNew') : t('listing.used')
-    : item.condition?.replaceAll('_', ' ');
+  const conditionLabel = item.condition
+    ? formatListingCondition(item.condition, item.category.slug ?? '', locale)
+    : null;
   const isLand = item.category.slug === 'property' && item.subcategory?.slug === 'land';
   const landSizeLabel = isLand ? formatLandSize(attributes, locale) : null;
   const detailHref = `/listings/${item.slug}${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`;
@@ -68,12 +68,15 @@ export function ListingCard({ item, index = 0, initialSaved = false, returnTo }:
         <span className="rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[10px] font-extrabold text-slate-600 shadow-sm">{categoryNameKey ? t(categoryNameKey) : item.category.name}</span>
         {item.condition && item.condition !== 'NOT_APPLICABLE' && conditionLabel && <span className="rounded-full bg-[#1E232A]/85 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm">{conditionLabel}</span>}
       </div>
+      {item.isMember && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50/95 px-2.5 py-1.5 text-[10px] font-extrabold text-amber-900 shadow-sm backdrop-blur"><BadgeCheck size={12} />{t('listing.memberSeller')}</span>}
       <button onClick={toggleSaved} aria-label={saved ? t('listing.removeSaved') : t('listing.save')} className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border shadow-sm backdrop-blur-md transition active:scale-90 ${saved ? 'border-rose-100 bg-rose-50 text-rose-500' : 'border-white/80 bg-white/90 text-slate-500 hover:text-rose-500'}`}>
         <Heart size={17} fill={saved ? 'currentColor' : 'none'} strokeWidth={2} />
       </button>
     </div>
     <div className="p-4 sm:p-4.5">
-      <p className="price-text text-[18px] font-black text-mart">{formatListingPrice(item.price, isLand, attributes, locale)}</p>
+      <p className="price-text text-[18px] font-black text-mart">{item.price == null
+        ? <span className="inline-flex max-w-full whitespace-normal rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold leading-snug text-amber-900">{formatListingPrice(item.price, isLand, attributes, locale)}</span>
+        : formatListingPrice(item.price, isLand, attributes, locale)}</p>
       <Link href={detailHref} className="mt-1.5 line-clamp-2 min-h-[40px] text-[14px] font-bold leading-5 text-slate-700 transition hover:text-amber-700">{item.title}</Link>
       {isVehicle && (item.subcategory?.name || mileageLabel) && <p className="mt-2 truncate text-[11px] font-semibold text-slate-500">{[item.subcategory?.name, mileageLabel].filter(Boolean).join(' · ')}</p>}
       {landSizeLabel && <p className="mt-2 truncate text-[11px] font-semibold text-slate-500">{landSizeLabel}</p>}

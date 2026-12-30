@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { getCmsPage } from '@/lib/cms-content';
+import { canonicalMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = { title: 'Terms of use' };
+export const metadata: Metadata = canonicalMetadata('/terms', { title: 'Terms of use | UpMart.lk', description: 'Terms of use for the UpMart.lk classifieds marketplace.' });
 export const dynamic = 'force-dynamic';
 
 export default async function TermsPage() {

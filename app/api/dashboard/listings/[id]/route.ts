@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getActiveUser } from '@/lib/auth';
 import { DISTRICTS_BY_PROVINCE } from '@/lib/locations';
 import { execute, queryRows, withTransaction } from '@/lib/mysql';
-import { listingInputSchema, validateListingAttributes } from '@/lib/listing-schema';
+import { listingInputSchema, validateListingAttributes, validateListingCondition } from '@/lib/listing-schema';
 
 const paramsSchema = z.object({ id: z.string().regex(/^\d+$/).max(20) });
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SOLD']) });
@@ -63,6 +63,8 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
     [input.subcategoryId, input.categoryId]);
     const subcategory = subcategories[0];
     if (!subcategory) return NextResponse.json({ error: 'Choose a valid category and subcategory.' }, { status: 422 });
+    const conditionError = validateListingCondition(subcategory.categorySlug, input.condition);
+    if (conditionError) return NextResponse.json({ error: conditionError }, { status: 422 });
     const schema = Array.isArray(subcategory.attributeSchema) ? subcategory.attributeSchema : [];
     const isLandListing = subcategory.categorySlug === 'property' && subcategory.subcategorySlug === 'land';
     const attributeError = validateListingAttributes(schema, input.dynamicAttributes, isLandListing);

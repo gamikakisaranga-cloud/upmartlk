@@ -12,6 +12,7 @@ export type ListingCardData = {
   condition?: string;
   dynamicAttributes?: Record<string, unknown> | string | null;
   sellerName?: string;
+  isMember?: boolean;
   contactPhone?: string | null;
   allowWhatsApp?: boolean;
   isDemo?: boolean;

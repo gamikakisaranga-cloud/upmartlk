@@ -1,4 +1,35 @@
-import { translate, type Locale } from '@/lib/i18n';
+import { translate, type Locale, type TranslationKey } from '@/lib/i18n';
+
+type ListingConditionOption = { value: string; label: TranslationKey };
+
+const standardConditionOptions: ListingConditionOption[] = [
+  { value: 'NEW', label: 'search.new' },
+  { value: 'LIKE_NEW', label: 'search.likeNew' },
+  { value: 'GOOD', label: 'search.good' },
+  { value: 'FAIR', label: 'search.fair' },
+  { value: 'FOR_PARTS', label: 'search.parts' },
+  { value: 'NOT_APPLICABLE', label: 'search.notApplicable' },
+];
+
+export function getListingConditionOptions(categorySlug?: string): ListingConditionOption[] {
+  const vehicleConditionOptions: ListingConditionOption[] = [
+    { value: 'USED', label: 'listing.used' },
+    { value: 'BRAND_NEW', label: 'listing.brandNew' },
+    ...standardConditionOptions.slice(2),
+  ];
+  if (categorySlug === 'vehicles') return vehicleConditionOptions;
+  if (!categorySlug) return [...standardConditionOptions, ...vehicleConditionOptions.slice(0, 2)];
+  return standardConditionOptions;
+}
+
+export function formatListingCondition(condition: string, categorySlug: string, locale: Locale = 'en') {
+  if (condition === 'BRAND_NEW' || (categorySlug === 'vehicles' && condition === 'NEW')) {
+    return translate(locale, 'listing.brandNew');
+  }
+  if (condition === 'USED') return translate(locale, 'listing.used');
+  const option = standardConditionOptions.find((candidate) => candidate.value === condition);
+  return option ? translate(locale, option.label) : condition.replaceAll('_', ' ');
+}
 
 export function getListingAttributes(value: unknown): Record<string, unknown> {
   if (typeof value === 'string') {
